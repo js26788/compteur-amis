@@ -9,8 +9,6 @@
 <meta name="theme-color" content="#fff5f5">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <title>Compteur de meilleurs amis</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -178,12 +176,13 @@ const fixProfiles=()=>{if(!Array.isArray(S.profiles))S.profiles=['Hélia'];S.nam
 fixProfiles();
 // partage entre appareils : un seul document « classe/etat » dans la base de l'artifact ; S.me reste propre à chaque appareil
 const shared=()=>({v:3,names:S.names,amis:S.amis,profiles:S.profiles,friends:S.friends,seps:S.seps||{}});
-let ref=null,dbOk=false,lastSent='',queue=Promise.resolve();
+// ---- synchro : requêtes simples vers l'API REST de Firestore (pas de bibliothèque) ----
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([x],[y])=>x<y?-1:x>y?1:0)):v);
+let remote=null,dirty=false;
 const save=()=>{
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
-  if(!ref||!dbOk)return;
-  const body=JSON.stringify(shared());if(body===lastSent)return;lastSent=body;
-  queue=queue.then(()=>ref.set(JSON.parse(body))).then(()=>sync('ok')).catch(e=>sync('err',(e&&e.code)||'écriture'));
+  if(!remote)return;
+  dirty=true;clearTimeout(save.t);save.t=setTimeout(()=>remote.flush(),300);
 };
 let syncWhy='';
 function sync(s,why){if(why!==undefined)syncWhy=why;if(s==='ok')syncWhy='';const el=$('sync');if(!el)return;el.textContent=({ok:'✓ Synchronisé sur tous tes appareils',wait:'Connexion…',off:'Enregistré seulement sur cet appareil',err:'Pas de connexion : enregistré sur cet appareil'}[s])+(s==='err'&&syncWhy?` (${syncWhy})`:'');el.dataset.s=s}
@@ -278,12 +277,7 @@ render();
 // La configuration Firebase est dans le fichier config.js (à côté de ce fichier)
 const FIREBASE_CONFIG=window.FIREBASE_CONFIG||{apiKey:"A_REMPLIR"};
 (async()=>{
-  if(!window.firebase||FIREBASE_CONFIG.apiKey==="A_REMPLIR"){sync('off');return}
-  firebase.initializeApp(FIREBASE_CONFIG);
-  const fs=firebase.firestore();
-  // connexion plus robuste (réseaux, Safari, box) : bascule automatiquement en mode « long polling » si besoin
-  try{fs.settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(e){}
-  try{await fs.enablePersistence({synchronizeTabs:true})}catch(e){}
+  if(FIREBASE_CONFIG.apiKey==="A_REMPLIR"||!FIREBASE_CONFIG.projectId){sync('off');return}
   // code famille secret : il est dans le lien (#k=...) et mémorisé sur l'appareil
   let code=(location.hash.match(/k=([A-Za-z0-9]{24,64})/)||[])[1];
   try{code=code||localStorage.getItem(KEY+'-code')}catch(e){}
@@ -294,21 +288,56 @@ const FIREBASE_CONFIG=window.FIREBASE_CONFIG||{apiKey:"A_REMPLIR"};
   $('shareLink').textContent=link;$('share').hidden=false;
   $('shareToggle').onclick=()=>{const o=$('sharePanel').hidden;$('sharePanel').hidden=!o;$('shareToggle').setAttribute('aria-expanded',o)};
   $('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Lien copié')}catch(e){toast('Sélectionne le lien pour le copier')}};
-  sync('wait');ref=fs.doc('familles/'+code);
-  const t=setTimeout(()=>{if(!dbOk)sync('err','délai dépassé')},10000);
-  ref.onSnapshot(snap=>{
-    if(snap.exists){
-      const d=JSON.parse(JSON.stringify(snap.data()||{}));
-      const has=o=>Object.values(o||{}).some(a=>a&&a.length);
-      if(!snap.metadata.fromCache&&!dbOk&&!has(d.friends)&&!has(d.seps)&&(has(S.friends)||has(S.seps))){clearTimeout(t);dbOk=true;sync('ok');save();render();return}
-      if(d.v!==3&&!snap.metadata.fromCache){clearTimeout(t);dbOk=true;sync('ok');save();render();return}
-      if(d.v!==3)return;
-      if(Array.isArray(d.names)){S.names=d.names;S.amis=d.amis||{};S.friends=d.friends||{};S.seps=d.seps||{};S.profiles=d.profiles;fixProfiles();if(S.me&&!S.profiles.includes(S.me))S.me=null;lastSent=JSON.stringify(shared())}
-    }else if(snap.metadata.fromCache)return;
-    if(!snap.metadata.fromCache){clearTimeout(t);dbOk=true;sync('ok');if(!snap.exists)save()}
+  const URL_='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(FIREBASE_CONFIG.projectId)+'/databases/(default)/documents/familles/'+code+'?key='+encodeURIComponent(FIREBASE_CONFIG.apiKey);
+  const toFs=v=>Array.isArray(v)?{arrayValue:{values:v.map(toFs)}}:(v&&typeof v==='object')?{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,toFs(x)]))}}:typeof v==='number'?{integerValue:String(v)}:{stringValue:String(v)};
+  const fromFs=f=>{if(!f)return null;if('stringValue'in f)return f.stringValue;if('integerValue'in f)return Number(f.integerValue);if('arrayValue'in f)return(f.arrayValue.values||[]).map(fromFs);if('mapValue'in f){const o={};for(const[k,x]of Object.entries(f.mapValue.fields||{}))o[k]=fromFs(x);return o}return null};
+  const call=async(opt={})=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+    try{return await fetch(URL_,{cache:'no-store',signal:c.signal,...opt})}
+    catch(e){throw new Error(e.name==='AbortError'?'délai dépassé':'réseau')}finally{clearTimeout(t)}};
+  const fail=async r=>{let m='HTTP '+r.status;try{const j=await r.json();if(j.error&&j.error.status)m+=' '+j.error.status}catch(e){}return new Error(m)};
+  const has=o=>Object.values(o||{}).some(a=>a&&a.length);
+  let flushing=false,pulling=false,first=true;
+  const flush=async()=>{
+    if(flushing||!dirty)return;flushing=true;dirty=false;
+    try{
+      const r=await call({method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:toFs(shared()).mapValue.fields})});
+      if(!r.ok)throw await fail(r);
+      sync('ok');
+    }catch(e){dirty=true;sync('err',e.message)}
+    finally{flushing=false}
+    if(dirty&&!document.hidden&&syncWhy==='')setTimeout(flush,0);
+  };
+  const apply=d=>{
+    S.names=d.names;S.amis=d.amis||{};S.friends=d.friends||{};S.seps=d.seps||{};S.profiles=d.profiles;fixProfiles();
+    if(S.me&&!S.profiles.includes(S.me))S.me=null;
     try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
     render();
-  },e=>{clearTimeout(t);sync('err',(e&&e.code)||'lecture')});
+  };
+  const pull=async()=>{
+    if(pulling||flushing||dirty)return;pulling=true;
+    try{
+      const r=await call();
+      if(r.status===404){ if(first){first=false;dirty=true;sync('ok')} ;return}
+      if(!r.ok)throw await fail(r);
+      const j=await r.json();const d=fromFs({mapValue:{fields:j.fields||{}}})||{};
+      sync('ok');
+      if(dirty||flushing)return;
+      const empty=d.v!==3||!Array.isArray(d.names);
+      if(first&&(empty||(!has(d.friends)&&!has(d.seps)&&(has(S.friends)||has(S.seps))))){first=false;dirty=true;return}
+      first=false;
+      if(empty)return;
+      const incoming={v:3,names:d.names,amis:d.amis||{},profiles:d.profiles||[],friends:d.friends||{},seps:d.seps||{}};
+      if(canon(incoming)!==canon(shared()))apply(d);
+    }catch(e){sync('err',e.message)}
+    finally{pulling=false}
+  };
+  remote={flush};
+  sync('wait');
+  const tick=async()=>{if(document.hidden)return;if(dirty)await flush();else await pull();if(dirty)flush()};
+  await tick();
+  setInterval(tick,4000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+  window.addEventListener('online',tick);
 })();
 }
 </script>
