@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Meilleurs amis">
+<meta name="theme-color" content="#fff5f5">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%23e2001a'/%3E%3Cpath d='M90 150s-55-34-70-67C9 58 25 30 52 30c16 0 26 9 38 23 12-14 22-23 38-23 27 0 43 28 32 53-15 33-70 67-70 67z' fill='%23fff'/%3E%3C/svg%3E">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<title>Compteur de meilleurs amis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playwrite+FR+Moderne:wght@300;400&family=Fredoka:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0}
+body{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+/* VOICE occasion, enfant, joyeux mais lisible
+   IDEA la feuille de cahier Seyès du dessin original, étiquettes tracées au stylo bleu
+   PICTURE la grille des prénoms elle-même, cartes tordues comme sur le dessin
+   COLOUR tout en rouge (couleur préférée) : encre rouge foncé, cœurs rouge vif, séparation en noir
+   TYPE Playwrite FR Moderne (cursive d'école) + Fredoka
+   LAYOUT compteur en haut, grille des prénoms, bouton amis, clavier en bas ; tout empilé sur téléphone */
+:root{color-scheme:light dark;--bg:light-dark(#fff5f5,#1c0f11);--paper:light-dark(#ffffff,#2a1518);--ink:light-dark(#b3001b,#ff9aa2);--soft:light-dark(#a4505a,#e2a0a6);--line:light-dark(#f7d2d6,#47262b);--margin:light-dark(#e2001a,#ff4d5e);--pink:light-dark(#e2001a,#ff4d5e);--pinkbg:light-dark(#ffdfe2,#5a1a22);--sep:light-dark(#2b2b2b,#d8d8d8);--sun:light-dark(#ffd34d,#e8b923)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.4 Fredoka,system-ui,sans-serif;overflow-x:clip}
+.sheet{max-width:980px;margin:0 auto;padding:18px max(4vw,16px,env(safe-area-inset-right,0px)) 40px max(4vw,16px,env(safe-area-inset-left,0px));background:var(--paper);background-image:linear-gradient(90deg,transparent 0 calc(max(4vw,16px) - 10px),var(--margin) 0 calc(max(4vw,16px) - 8px),transparent 0),repeating-linear-gradient(transparent 0 31px,var(--line) 31px 32px);min-height:100svh}
+.cursive{font-family:"Playwrite FR Moderne",cursive;font-weight:300}
+.count{display:flex;gap:6px 18px;overflow-x:auto;padding:4px 2px 10px;border-bottom:2px solid var(--ink);scroll-snap-type:x proximity}
+.count span{white-space:nowrap;font-family:"Playwrite FR Moderne",cursive;font-size:15px;scroll-snap-align:start}
+.count b{font-family:Fredoka;font-weight:600;font-size:20px;color:var(--pink);margin:0 3px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:20px 0 14px}
+h1{font-family:"Playwrite FR Moderne",cursive;font-weight:400;font-size:clamp(24px,4.4vw,36px);line-height:1.5;margin:0}
+.hint{color:var(--soft);margin:0 0 14px;font-size:16px}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.btn{border:2.5px solid var(--ink);background:var(--paper);border-radius:14px 22px 12px 20px;padding:8px 16px;min-height:44px;font-weight:500}
+.btn:active{transform:scale(.96)}
+.btn.on{background:var(--ink);color:var(--paper)}
+.btn.sep.on{background:var(--sep);border-color:var(--sep);color:var(--paper)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 12px}
+.card{position:relative;border:2.5px solid var(--ink);background:var(--paper);min-height:76px;padding:10px 12px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:"Playwrite FR Moderne",cursive;font-size:19px;line-height:1.6;transition:transform .15s,background .15s}
+.card:hover{transform:rotate(0deg) scale(1.04)!important}
+.card .n{position:absolute;top:-11px;right:-8px;background:var(--sun);color:#3a2a00;font:600 14px Fredoka;border-radius:99px;min-width:26px;height:26px;display:grid;place-items:center;padding:0 6px;border:2px solid var(--ink)}
+.card.best{background:var(--pinkbg);border-color:var(--pink)}
+.card .pills{position:absolute;top:-12px;right:-8px;display:flex;gap:4px}
+.card .pills .n{position:static}
+.card .n.hb{background:var(--pink);color:#fff;border-color:var(--pink)}
+.card.best::after{content:"♥\FE0E";position:absolute;bottom:2px;right:8px;color:var(--pink);font:20px Fredoka}
+.card.me{opacity:.35;pointer-events:none}
+.card.cut{border-color:var(--sep);border-style:dashed;opacity:.8}
+.card.cut::after{content:"♡✕";position:absolute;bottom:2px;right:8px;color:var(--sep);font:600 15px Fredoka}
+.empty{grid-column:1/-1;color:var(--soft);padding:14px 0}
+.friendsbar{display:flex;justify-content:center;margin:26px 0 8px}
+.friendsbar .btn{font-size:20px;padding:10px 34px;border-radius:10px 30px 14px 26px}
+.list{margin:8px auto 0;max-width:560px;border:2.5px dashed var(--pink);border-radius:18px;padding:12px 16px}
+.list p{margin:0;font-family:"Playwrite FR Moderne",cursive;font-size:17px;line-height:2}
+.search{margin:0 0 18px}
+.sbar{display:flex;align-items:center;gap:10px;background:var(--paper);border:3px solid var(--ink);border-radius:999px;padding:6px 8px 6px 18px;min-height:58px;box-shadow:0 3px 0 var(--ink);cursor:text}
+.sbar:focus-within{border-color:var(--pink);box-shadow:0 3px 0 var(--pink)}
+.sbar svg{flex:none;color:var(--ink)}
+.sbar input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:500 19px Fredoka,system-ui,sans-serif;outline:none;padding:8px 0;-webkit-appearance:none;appearance:none}
+.sbar input::placeholder{color:var(--soft);font-weight:400}
+.sbar input::-webkit-search-cancel-button{display:none}
+.clear{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--pinkbg);color:var(--ink);font:600 18px Fredoka}
+.addbar{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;min-height:56px;padding:10px 18px;border:3px dashed var(--pink);border-radius:18px;background:var(--pinkbg);color:var(--ink);font:500 18px Fredoka,system-ui,sans-serif;text-align:left}
+.addbar b{font-family:"Playwrite FR Moderne",cursive;font-weight:400}
+.addbar .plus{flex:none;width:34px;height:34px;border-radius:50%;background:var(--pink);color:#fff;display:grid;place-items:center;font-size:24px;line-height:1}
+.modes{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+.mode{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 18px 8px 12px;border-radius:16px;border:2.5px solid currentColor;background:var(--paper);font:500 17px Fredoka}
+.mode svg{width:30px;height:30px}
+.mode.love{color:var(--pink)}
+.mode.heart{color:var(--sep)}
+.mode.love.on{background:var(--pink);border-color:var(--pink);color:#fff}
+.mode.heart.on{background:var(--sep);border-color:var(--sep);color:var(--paper)}
+.mode.heart.on svg path:nth-child(2){stroke:var(--sep)}
+.mode:active{transform:scale(.96)}
+.note{color:var(--soft);font-size:14px;margin-top:22px}
+#sync{font-weight:600}
+#sync[data-s=ok]{color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:14px;font-weight:500;max-width:90vw}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}.card{font-size:17px;min-height:66px}}
+[hidden]{display:none!important}
+.addbar .plus svg,.clear svg{display:block}
+.clear{display:grid;place-items:center;padding:0}
+/* Alignement sur les lignes du cahier : tout est calé sur une trame de 32px (une ligne = 32px) */
+.sheet{padding-top:0;padding-bottom:64px;background-position:0 0}
+.count{min-height:64px;align-items:flex-end;padding:0 2px 2px;border-bottom:0;box-shadow:inset 0 -2px 0 var(--ink)}
+.count span{line-height:32px}
+.top{margin:32px 0 0;min-height:64px;row-gap:16px;column-gap:12px}
+h1{line-height:64px}
+.top .btn{height:48px;min-height:0;padding-block:0}
+.hint{margin:0 0 32px;line-height:32px}
+.search{margin:0 0 32px}
+.sbar{height:64px;min-height:0;padding-block:0;box-shadow:none}
+.sbar:focus-within{box-shadow:none}
+.addbar{height:56px;min-height:0;margin-top:8px;padding-block:0}
+.addbar b{font-family:Fredoka,system-ui,sans-serif;font-weight:600}
+.modes{margin:0 0 32px;gap:32px 12px;align-items:center}
+.mode{height:64px;min-height:0;padding-block:0}
+.grid{gap:32px 12px}
+.card{height:64px;min-height:0;padding-block:0;line-height:1.3;rotate:none}
+.grid .card{transform:none!important}
+.card.best::after,.card.cut::after{bottom:auto;top:50%;right:10px;transform:translateY(-50%);line-height:1}
+.card .pills{align-items:center}
+.card .pills .n{height:28px;min-width:28px;line-height:1;box-sizing:border-box;border-width:2px}
+.card .n.hb{border-color:var(--ink)}
+.empty{line-height:32px;padding:0}
+.friendsbar{margin:32px 0 0;height:64px;align-items:center;justify-content:flex-start}
+.friendsbar .btn{height:56px;min-height:0;padding-block:0}
+.list{margin:32px auto 0;border-width:2px;padding:14px 16px}
+.list p{line-height:32px}
+.note{margin:32px 0 0;line-height:32px}
+@media(max-width:600px){.grid{gap:32px 10px}.card{height:64px;min-height:0}}
+.sharebox{margin-top:32px;font-size:14px;line-height:32px;color:var(--soft)}
+.linkrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.linkrow code{flex:1 1 220px;overflow-wrap:anywhere;font-size:13px;line-height:1.4;background:var(--pinkbg);color:var(--ink);padding:8px 10px;border-radius:8px}
+.linkrow .btn{height:48px;min-height:0;padding-block:0}
+</style>
+
+</head>
+<body>
+<div class="sheet">
+  <div class="count" id="count" aria-label="Compteur d'amis"></div>
+  <div class="top">
+    <h1 id="title">Qui es-tu ?</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="back" hidden>← Changer de profil</button>
+    </div>
+  </div>
+  <p class="hint" id="hint">Touche ton prénom pour ouvrir ton profil.</p>
+  <div class="search">
+    <label class="sbar"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <input id="typed" type="search" placeholder="Chercher ou ajouter un prénom…" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" maxlength="20" aria-label="Chercher ou ajouter un prénom">
+      <button class="clear" id="clearBtn" hidden aria-label="Effacer"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 4l12 12M16 4 4 16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </label>
+    <button class="addbar" id="addBtn" hidden></button>
+  </div>
+  <div class="modes" id="modes" hidden></div>
+  <div class="grid" id="grid"></div>
+
+  <div class="friendsbar" id="fbar" hidden><button class="btn" id="amisBtn">Mes meilleurs amis</button></div>
+  <div class="list" id="list" hidden></div>
+
+  <p class="note"><span id="sync" data-s="off">Enregistré seulement sur cet appareil</span><br>Garde un prénom appuyé 1 seconde pour le retirer (des profils sur « Qui es-tu ? », de tes amis dans un profil).</p>
+  <div class="sharebox" id="share" hidden>
+    <b>Lien à ouvrir sur les autres appareils</b> : il contient votre code famille secret, ne le publie pas.
+    <div class="linkrow"><code id="shareLink"></code><button class="btn" id="copyLink">Copier le lien</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+const KEY='compteur-amis-v1';
+const START=['Édith','Loukas','Sybile'];
+let S={names:START.slice(),amis:{'Hélia':START.slice()},profiles:['Hélia'],friends:{},seps:{},me:null,v:3};
+try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);if(Array.isArray(d.names))S=Object.assign(S,d)}}catch(e){}
+const RENAME={'Éliotte':'Éliott','Loubnas':'Loukas'};
+const rn=n=>RENAME[n]||n;
+S.names=S.names.map(rn);if(S.me)S.me=rn(S.me);
+{const f={};for(const k in S.friends)f[rn(k)]=(S.friends[k]||[]).map(rn);S.friends=f}
+// profils : au départ seulement Hélia (+ ceux qui avaient déjà fait des choix)
+// v3 : chaque profil a sa propre liste d'amis ; Hélia commence avec Édith, Loukas, Sybile
+if(S.v!==3){S.names=START.slice();S.amis={'Hélia':START.slice()};S.friends={};S.seps={};S.profiles=['Hélia'];S.v=3}
+const amis=n=>(S.amis&&S.amis[n])||[];
+const sortFr=a=>a.sort((x,y)=>x.localeCompare(y,'fr'));
+const fixProfiles=()=>{if(!Array.isArray(S.profiles))S.profiles=['Hélia'];S.names.sort((a,b)=>a.localeCompare(b,'fr'));S.profiles.sort((a,b)=>a.localeCompare(b,'fr'))};
+fixProfiles();
+// partage entre appareils : un seul document « classe/etat » dans la base de l'artifact ; S.me reste propre à chaque appareil
+const shared=()=>({v:3,names:S.names,amis:S.amis,profiles:S.profiles,friends:S.friends,seps:S.seps||{}});
+let ref=null,dbOk=false,lastSent='',queue=Promise.resolve();
+const save=()=>{
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  if(!ref||!dbOk)return;
+  const body=JSON.stringify(shared());if(body===lastSent)return;lastSent=body;
+  queue=queue.then(()=>ref.set(JSON.parse(body))).then(()=>sync('ok')).catch(()=>sync('err'));
+};
+function sync(s){const el=$('sync');if(!el)return;el.textContent={ok:'✓ Synchronisé sur tous tes appareils',wait:'Connexion…',off:'Enregistré seulement sur cet appareil',err:'Pas de connexion : enregistré sur cet appareil'}[s];el.dataset.s=s}
+let typed='',sep=false,showList=false,shift=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();
+const fr=n=>(S.friends[n]||[]).filter(x=>amis(n).includes(x));
+// forme tordue stable par prénom, comme les étiquettes dessinées
+const shape=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))>>>0;const r=i=>8+((h>>(i*4))&15)*1.6;const rot=(((h>>20)&7)-3.5)*.7;return `border-radius:${r(0)}px ${r(1)}px ${r(2)}px ${r(3)}px / ${r(4)}px ${r(5)}px ${r(6)}px ${r(1)}px;transform:rotate(${rot}deg)`};
+function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,1800)}
+
+function renderCount(){
+  const rows=S.profiles.map(n=>[n,amis(n).length]).filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]);
+  $('count').innerHTML=rows.length?rows.map(([n,c])=>`<span>${esc(n)} a<b>${c}</b>${c>1?'amis':'ami'}</span>`).join(''):'<span>Personne n\'a encore d\'amis</span>';
+}
+function render(){
+  renderCount();
+  const q=norm(typed);
+  const me=S.me;
+  const list=(me?amis(me):S.profiles).filter(n=>!q||norm(n).startsWith(q));
+  $('title').textContent=me?`Profil de ${me}`:'Qui es-tu ?';
+  $('hint').textContent=me?(sep?'Touche l’élève qui n’est plus ton ami(e).':'Voici tes amis. Touche un ami pour en faire ton/ta meilleur(e) ami(e), touche encore pour l’enlever.'):(S.profiles.length?'Touche ton prénom pour ouvrir ton profil. Pas encore de profil ? Écris ton prénom dans la recherche.':'Écris ton prénom dans la recherche pour créer ton profil.');
+  $('back').hidden=!me;$('fbar').hidden=!me;
+  $('modes').hidden=!me;
+  $('sepBtn').classList.toggle('on',sep);$('sepBtn').setAttribute('aria-pressed',sep);
+  $('loveBtn').classList.toggle('on',!sep);$('loveBtn').setAttribute('aria-pressed',!sep);
+  const mine=me?fr(me):[];
+  $('grid').innerHTML=list.length?list.map(n=>{
+    const best=mine.includes(n);const cut=!!me&&!best&&((S.seps||{})[me]||[]).includes(n);
+    const badge=me?'':`<span class="pills"><span class="n hb" title="Meilleurs amis">♥︎ ${fr(n).length}</span><span class="n" title="Amis">${amis(n).length}</span></span>`;
+    return `<button class="card${best?' best':''}${cut?' cut':''}${n===me?' me':''}" data-n="${esc(n)}" style="${shape(n)}">${esc(n)}${badge}</button>`;
+  }).join(''):`<div class="empty">${typed?`Aucun ${me?'prénom':'profil'} ne commence par « ${esc(typed)} ». Touche le bouton juste en dessous de la recherche pour l'ajouter.`:(me?'Ta liste d’amis est vide. Écris un prénom dans la recherche pour l’ajouter.':'Aucun profil pour l’instant.')}</div>`;
+  $('addBtn').hidden=!(typed.trim().length>1&&!(me?amis(me):S.profiles).some(n=>norm(n)===norm(typed.trim())));
+  if(!$('addBtn').hidden){const t=typed.trim();$('addBtn').innerHTML=`<span class="plus"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 3v14M3 10h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></span><span>${me?'Ajouter':'Créer le profil de'} <b>${esc(t.charAt(0).toUpperCase()+t.slice(1))}</b>${me?' à tes amis':''}</span>`}
+  $('clearBtn').hidden=!typed;
+  $('typed').placeholder=me?'Chercher ou ajouter un ami…':'Chercher ou créer un profil…';
+  const L=$('list');L.hidden=!(me&&showList);
+  $('amisBtn').classList.toggle('on',showList);
+  if(me&&showList)L.innerHTML=mine.length?`<p>Les meilleurs amis de ${esc(me)} (${mine.length}) : ${mine.map(esc).join(', ')}</p>`:`<p>${esc(me)} n'a pas encore choisi de meilleurs amis.</p>`;
+}
+
+let pressT=null,pressed=false;
+$('grid').addEventListener('pointerdown',e=>{
+  const c=e.target.closest('.card');if(!c)return;pressed=false;
+  pressT=setTimeout(()=>{pressed=true;const n=c.dataset.n;if(confirmDel(n))render()},900);
+});
+['pointerup','pointerleave','pointercancel'].forEach(t=>$('grid').addEventListener(t,()=>clearTimeout(pressT)));
+let delAsk=null;
+function confirmDel(n){
+  const what=S.me?'de tes amis':'des profils';
+  if(delAsk===n){
+    const me=S.me,rm=a=>(a||[]).filter(x=>x!==n);
+    if(me){S.amis[me]=rm(S.amis[me]);S.friends[me]=rm(S.friends[me]);if(S.seps)S.seps[me]=rm(S.seps[me])}
+    else{S.profiles=rm(S.profiles);delete S.friends[n];delete S.amis[n];if(S.seps)delete S.seps[n]}
+    delAsk=null;save();toast(`${n} est retiré(e) ${what}`);return true}
+  delAsk=n;toast(`Appuie encore longtemps sur ${n} pour le/la retirer ${what}`);setTimeout(()=>{if(delAsk===n)delAsk=null},4000);return false;
+}
+$('grid').addEventListener('click',e=>{
+  const c=e.target.closest('.card');if(!c||pressed){pressed=false;return}
+  const n=c.dataset.n;
+  if(!S.me){S.me=n;clearTyped();sep=false;showList=false;save();render();scrollTo({top:0,behavior:'smooth'});return}
+  const arr=S.friends[S.me]=fr(S.me);const i=arr.indexOf(n);
+  S.seps=S.seps||{};const sp=S.seps[S.me]=(S.seps[S.me]||[]).filter(x=>amis(S.me).includes(x));const j=sp.indexOf(n);
+  if(sep){if(i>=0)arr.splice(i,1);if(j<0)sp.push(n);sep=false;toast(`${n} n’est plus l’ami(e) de ${S.me}`)}
+  else if(i>=0){arr.splice(i,1)}else{arr.push(n);if(j>=0)sp.splice(j,1);toast(`♥ ${n} est ton/ta meilleur(e) ami(e) !`)}
+  save();render();
+});
+$('back').onclick=()=>{S.me=null;sep=false;showList=false;clearTyped();save();render()};
+$('amisBtn').onclick=()=>{showList=!showList;render()};
+$('addBtn').onclick=()=>{
+  let n=typed.trim().replace(/\s+/g,' ').split(' ').map(w=>w.charAt(0).toUpperCase()+w.slice(1).toLowerCase()).join(' ');
+  const ex=S.names.find(x=>norm(x)===norm(n));if(ex)n=ex;
+  if(!ex){S.names.push(n);sortFr(S.names)}
+  if(!S.me){if(!S.profiles.includes(n)){S.profiles.push(n);sortFr(S.profiles)}S.amis[n]=S.amis[n]||[];clearTyped();save();render();toast(`Profil de ${n} créé`);return}
+  const a=S.amis[S.me]=amis(S.me).slice();if(!a.includes(n)){a.push(n);sortFr(a)}
+  clearTyped();save();render();toast(`${n} est ajouté(e) à tes amis`)};
+
+const HP='M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.2 1.7-2 3.1-3.2 5.3-3.2 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z';
+const HEART=`<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="${HP}" fill="currentColor"/></svg>`;
+const HEARTX=`<svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path d="${HP}" fill="currentColor"/><path d="M4 4L20 20M20 4L4 20" stroke="var(--paper)" stroke-width="5" stroke-linecap="round"/><path d="M4 4L20 20M20 4L4 20" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+const HMODE=`<button class="mode love" id="loveBtn" aria-pressed="true">${HEART}<span>Meilleur(e) ami(e)</span></button><button class="mode heart" id="sepBtn" aria-pressed="false">${HEARTX}<span>N’est plus mon ami(e)</span></button>`;
+$('modes').innerHTML=HMODE;
+$('loveBtn').onclick=()=>{sep=false;render()};
+$('sepBtn').onclick=()=>{sep=true;render();toast('Touche l\'élève qui n’est plus ton ami(e)')};
+const inp=$('typed');
+inp.addEventListener('input',()=>{typed=inp.value.slice(0,20);render()});
+inp.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();if(!$('addBtn').hidden){$('addBtn').click();return}const m=document.querySelectorAll('#grid .card:not(.me)');if(typed&&m.length===1){m[0].click();inp.blur()}});
+const clearTyped=()=>{typed='';inp.value=''};
+$('clearBtn').onclick=e=>{e.preventDefault();clearTyped();render();inp.focus()};
+render();
+// La configuration Firebase est dans le fichier config.js (à côté de ce fichier)
+const FIREBASE_CONFIG=window.FIREBASE_CONFIG||{apiKey:"A_REMPLIR"};
+(async()=>{
+  if(!window.firebase||FIREBASE_CONFIG.apiKey==="A_REMPLIR"){sync('off');return}
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const fs=firebase.firestore();
+  try{await fs.enablePersistence({synchronizeTabs:true})}catch(e){}
+  // code famille secret : il est dans le lien (#k=...) et mémorisé sur l'appareil
+  let code=(location.hash.match(/k=([A-Za-z0-9]{24,64})/)||[])[1];
+  try{code=code||localStorage.getItem(KEY+'-code')}catch(e){}
+  if(!code){const al='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint8Array(28));code=[...r].map(x=>al[x%al.length]).join('')}
+  try{localStorage.setItem(KEY+'-code',code)}catch(e){}
+  if(location.hash!=='#k='+code)history.replaceState(null,'','#k='+code);
+  const link=location.origin+location.pathname+'#k='+code;
+  $('shareLink').textContent=link;$('share').hidden=false;
+  $('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Lien copié')}catch(e){toast('Sélectionne le lien pour le copier')}};
+  sync('wait');ref=fs.doc('familles/'+code);
+  const t=setTimeout(()=>{if(!dbOk)sync('err')},10000);
+  ref.onSnapshot(snap=>{
+    if(snap.exists){
+      const d=JSON.parse(JSON.stringify(snap.data()||{}));
+      const has=o=>Object.values(o||{}).some(a=>a&&a.length);
+      if(!snap.metadata.fromCache&&!dbOk&&!has(d.friends)&&!has(d.seps)&&(has(S.friends)||has(S.seps))){clearTimeout(t);dbOk=true;sync('ok');save();render();return}
+      if(d.v!==3&&!snap.metadata.fromCache){clearTimeout(t);dbOk=true;sync('ok');save();render();return}
+      if(d.v!==3)return;
+      if(Array.isArray(d.names)){S.names=d.names;S.amis=d.amis||{};S.friends=d.friends||{};S.seps=d.seps||{};S.profiles=d.profiles;fixProfiles();if(S.me&&!S.profiles.includes(S.me))S.me=null;lastSent=JSON.stringify(shared())}
+    }else if(snap.metadata.fromCache)return;
+    if(!snap.metadata.fromCache){clearTimeout(t);dbOk=true;sync('ok');if(!snap.exists)save()}
+    try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+    render();
+  },()=>{clearTimeout(t);sync('err')});
+})();
+}
+</script>
+
+</body>
+</html>
