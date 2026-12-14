@@ -281,6 +281,8 @@ const FIREBASE_CONFIG=window.FIREBASE_CONFIG||{apiKey:"A_REMPLIR"};
   if(!window.firebase||FIREBASE_CONFIG.apiKey==="A_REMPLIR"){sync('off');return}
   firebase.initializeApp(FIREBASE_CONFIG);
   const fs=firebase.firestore();
+  // connexion plus robuste (réseaux, Safari, box) : bascule automatiquement en mode « long polling » si besoin
+  try{fs.settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(e){}
   try{await fs.enablePersistence({synchronizeTabs:true})}catch(e){}
   // code famille secret : il est dans le lien (#k=...) et mémorisé sur l'appareil
   let code=(location.hash.match(/k=([A-Za-z0-9]{24,64})/)||[])[1];
