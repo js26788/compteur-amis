@@ -7,7 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Meilleurs amis">
 <meta name="theme-color" content="#fff5f5">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%23e2001a'/%3E%3Cpath d='M90 150s-55-34-70-67C9 58 25 30 52 30c16 0 26 9 38 23 12-14 22-23 38-23 27 0 43 28 32 53-15 33-70 67-70 67z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="apple-touch-icon.png">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
@@ -115,10 +116,12 @@ h1{line-height:64px}
 .list p{line-height:32px}
 .note{margin:32px 0 0;line-height:32px}
 @media(max-width:600px){.grid{gap:32px 10px}.card{height:64px;min-height:0}}
-.sharebox{margin-top:32px;font-size:14px;line-height:32px;color:var(--soft)}
+.sharebox{margin-top:32px;margin-bottom:32px;font-size:14px;line-height:32px;color:var(--soft)}
+.sharebox p{margin:0;line-height:32px}
+#sharePanel{margin-top:16px}
 .linkrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .linkrow code{flex:1 1 220px;overflow-wrap:anywhere;font-size:13px;line-height:1.4;background:var(--pinkbg);color:var(--ink);padding:8px 10px;border-radius:8px}
-.linkrow .btn{height:48px;min-height:0;padding-block:0}
+.linkrow .btn,#shareToggle{height:48px;min-height:0;padding-block:0}
 </style>
 
 </head>
@@ -147,8 +150,11 @@ h1{line-height:64px}
 
   <p class="note"><span id="sync" data-s="off">Enregistré seulement sur cet appareil</span><br>Garde un prénom appuyé 1 seconde pour le retirer (des profils sur « Qui es-tu ? », de tes amis dans un profil).</p>
   <div class="sharebox" id="share" hidden>
-    <b>Lien à ouvrir sur les autres appareils</b> : il contient votre code famille secret, ne le publie pas.
-    <div class="linkrow"><code id="shareLink"></code><button class="btn" id="copyLink">Copier le lien</button></div>
+    <button class="btn" id="shareToggle" aria-expanded="false" aria-controls="sharePanel">Synchroniser un autre appareil</button>
+    <div id="sharePanel" hidden>
+      <p><b>Lien à ouvrir sur l'autre appareil</b> : il contient votre code famille secret, ne le publie pas.</p>
+      <div class="linkrow"><code id="shareLink"></code><button class="btn" id="copyLink">Copier le lien</button></div>
+    </div>
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -283,6 +289,7 @@ const FIREBASE_CONFIG=window.FIREBASE_CONFIG||{apiKey:"A_REMPLIR"};
   if(location.hash!=='#k='+code)history.replaceState(null,'','#k='+code);
   const link=location.origin+location.pathname+'#k='+code;
   $('shareLink').textContent=link;$('share').hidden=false;
+  $('shareToggle').onclick=()=>{const o=$('sharePanel').hidden;$('sharePanel').hidden=!o;$('shareToggle').setAttribute('aria-expanded',o)};
   $('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Lien copié')}catch(e){toast('Sélectionne le lien pour le copier')}};
   sync('wait');ref=fs.doc('familles/'+code);
   const t=setTimeout(()=>{if(!dbOk)sync('err')},10000);
