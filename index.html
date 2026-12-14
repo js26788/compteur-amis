@@ -183,9 +183,10 @@ const save=()=>{
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
   if(!ref||!dbOk)return;
   const body=JSON.stringify(shared());if(body===lastSent)return;lastSent=body;
-  queue=queue.then(()=>ref.set(JSON.parse(body))).then(()=>sync('ok')).catch(()=>sync('err'));
+  queue=queue.then(()=>ref.set(JSON.parse(body))).then(()=>sync('ok')).catch(e=>sync('err',(e&&e.code)||'écriture'));
 };
-function sync(s){const el=$('sync');if(!el)return;el.textContent={ok:'✓ Synchronisé sur tous tes appareils',wait:'Connexion…',off:'Enregistré seulement sur cet appareil',err:'Pas de connexion : enregistré sur cet appareil'}[s];el.dataset.s=s}
+let syncWhy='';
+function sync(s,why){if(why!==undefined)syncWhy=why;if(s==='ok')syncWhy='';const el=$('sync');if(!el)return;el.textContent=({ok:'✓ Synchronisé sur tous tes appareils',wait:'Connexion…',off:'Enregistré seulement sur cet appareil',err:'Pas de connexion : enregistré sur cet appareil'}[s])+(s==='err'&&syncWhy?` (${syncWhy})`:'');el.dataset.s=s}
 let typed='',sep=false,showList=false,shift=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -292,7 +293,7 @@ const FIREBASE_CONFIG=window.FIREBASE_CONFIG||{apiKey:"A_REMPLIR"};
   $('shareToggle').onclick=()=>{const o=$('sharePanel').hidden;$('sharePanel').hidden=!o;$('shareToggle').setAttribute('aria-expanded',o)};
   $('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Lien copié')}catch(e){toast('Sélectionne le lien pour le copier')}};
   sync('wait');ref=fs.doc('familles/'+code);
-  const t=setTimeout(()=>{if(!dbOk)sync('err')},10000);
+  const t=setTimeout(()=>{if(!dbOk)sync('err','délai dépassé')},10000);
   ref.onSnapshot(snap=>{
     if(snap.exists){
       const d=JSON.parse(JSON.stringify(snap.data()||{}));
@@ -305,7 +306,7 @@ const FIREBASE_CONFIG=window.FIREBASE_CONFIG||{apiKey:"A_REMPLIR"};
     if(!snap.metadata.fromCache){clearTimeout(t);dbOk=true;sync('ok');if(!snap.exists)save()}
     try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
     render();
-  },()=>{clearTimeout(t);sync('err')});
+  },e=>{clearTimeout(t);sync('err',(e&&e.code)||'lecture')});
 })();
 }
 </script>
